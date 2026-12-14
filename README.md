@@ -1,11 +1,16 @@
-<p align="center"><img src="./assets/netpi_logo_black.svg" alt="logo" width="250" /></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/netpi_logo.svg">
+    <img src="assets/netpi_logo_black.svg" alt="Netpi logo" width="250">
+  </picture>
+</p>
 <h1 align="center">Netpi</h1>
 <p align="center"><b>Simplify network diagnostic and troubleshooting with a Raspberry Pi powered toolkit</b></p> 
 
+![dashboard](assets/dashboard.png)
+
 > [!NOTE]
 > Personal project, built with AI coding agents under my supervision. Review the code carefully before you use it.
-
-![dashboard](assets/dashboard.png)
 
 ## Table of Contents
 
