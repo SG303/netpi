@@ -16,6 +16,11 @@ automatic_updates: false
 security_updates_only: true
 automatic_reboot: false     # Should the system automaticaly be rebootet if it is necessary after an update
 
+## Time zone
+#
+# Time zone for the Docker services that need one (currently Speedtest Tracker), e.g. Europe/Zurich
+timezone: Etc/UTC
+
 ## IP for dashboard
 #
 # Define if the ip for the dashboard tools should be automaticaly fetched from the system after every reboot

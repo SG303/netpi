@@ -303,12 +303,103 @@
         # content: "{{ ansible_host }}"
         # dest: /etc/netpi/ip_address
 
+    # Secrets are generated once per host and never overwritten. This runs before
+    # the compose files are copied: on older installations the Speedtest Tracker
+    # key exists only in the deployed compose file, which the copy replaces.
+    - name: Create directories for the .env files
+      ansible.builtin.file:
+        path: "{{ data_path | default('/opt') }}/docker/{{ item }}"
+        state: directory
+        owner: "1000"
+        group: "1000"
+      loop:
+        - pihole
+        - librespeed
+        - speedtest-tracker
+
+    - name: Check which secrets are already set
+      ansible.builtin.command:
+        argv:
+          - grep
+          - -qs
+          - "^{{ item.name }}=."
+          - "{{ data_path | default('/opt') }}/docker/{{ item.tool }}/.env"
+      loop:
+        - { tool: pihole, name: PIHOLE_PASSWORD }
+        - { tool: librespeed, name: LIBRESPEED_PASSWORD }
+        - { tool: speedtest-tracker, name: APP_KEY }
+      register: tool_secrets
+      changed_when: false
+      failed_when: false
+
+    - name: Check for existing Speedtest Tracker data
+      ansible.builtin.stat:
+        path: "{{ data_path | default('/opt') }}/docker/speedtest-tracker/data"
+      register: speedtest_data
+
+    - name: Read the deployed Speedtest Tracker compose file
+      ansible.builtin.slurp:
+        src: "{{ data_path | default('/opt') }}/docker/speedtest-tracker/docker-compose.yml"
+      register: speedtest_compose
+      failed_when: false # the file may be missing
+      no_log: true
+      when: speedtest_data.stat.exists
+
+    # With existing data the old APP_KEY is kept, because a new one would make
+    # the values encrypted with it unreadable.
+    - name: Add missing secrets to the .env files
+      ansible.builtin.lineinfile:
+        path: "{{ data_path | default('/opt') }}/docker/{{ item.item.tool }}/.env"
+        regexp: "^{{ item.item.name }}="
+        line: "{{ item.item.name }}={{ (old_app_key or new_app_key) if item.item.name == 'APP_KEY' else random }}"
+        create: true
+        owner: "1000"
+        group: "1000"
+        mode: '0600'
+      vars:
+        random: "{{ lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits']) }}"
+        new_app_key: "base64:{{ random | b64encode }}"
+        old_app_key: >-
+          {{ (speedtest_compose.content | default('') | b64decode
+              | regex_findall('(?m)^[^#]*APP_KEY.*(base64:[A-Za-z0-9+/=]+)') + ['']) | first }}
+      loop: "{{ tool_secrets.results }}"
+      loop_control:
+        label: "{{ item.item.tool }}"
+      no_log: true
+      when: item.rc != 0
+
     - name: Copy files to destination directory
       copy:
         src: "{{ repo_path | default('/home/' + ansible_user_id) }}/netpi/docker"
         dest: "{{ data_path | default('/opt') }}"
         owner: "1000"
         group: "1000"
+
+    # Rendered from facts and config.yml: time zone for Speedtest Tracker, image
+    # for the CPU architecture and capture interface for ntopng.
+    - name: Copy Speedtest Tracker and ntopng templates
+      template:
+        src: "{{ repo_path | default('/home/' + ansible_user_id) }}/netpi/docker/{{ item }}/docker-compose.yml"
+        dest: "{{ data_path | default('/opt') }}/docker/{{ item }}/docker-compose.yml"
+        owner: "1000"
+        group: "1000"
+      loop:
+        - speedtest-tracker
+        - ntopng
+
+    # The container writes TZ to this file on its first start only, so a wrong or
+    # changed time zone has to be corrected here.
+    - name: Check for existing Speedtest Tracker PHP settings
+      ansible.builtin.stat:
+        path: "{{ data_path | default('/opt') }}/docker/speedtest-tracker/data/php/php-local.ini"
+      register: speedtest_php
+
+    - name: Set time zone in existing Speedtest Tracker PHP settings
+      ansible.builtin.replace:
+        path: "{{ data_path | default('/opt') }}/docker/speedtest-tracker/data/php/php-local.ini"
+        regexp: '^date\.timezone *=.*$'
+        replace: "date.timezone = {{ timezone | default('Etc/UTC', true) }}"
+      when: speedtest_php.stat.exists
 
     - name: Copy Homer template
       template:

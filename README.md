@@ -49,7 +49,7 @@ The Ansible playbook executes the following tasks:
 4. Creates systemd scripts that dynamically read and store the IP address of the Host for the dashboard
 5. Activates automatic system package updates, if enabled in the configuration
 6. Creates a folder for Docker services under /opt
-7. Copies all Docker Compose files into the newly created folder
+7. Copies all Docker Compose files into the newly created folder and generates passwords and keys for the services that need them
 
 ### Configuration
 Before running the setup script, copy the example configuration file and customize it:
@@ -95,6 +95,32 @@ A list of all the installed tools and containers can be found [here](docs/tools.
 The Docker containers work out of the box. Depending on the use case, some changes may need to be made to the Docker Compose files.
 
 For instructions on using the individual tools, please refer to their respective project documentation.
+
+### Passwords and keys
+The passwords and keys for Pi-hole, LibreSpeed and Speedtest Tracker are not stored in the repository. The setup playbook generates them on the first run and writes them to a `.env` file (mode `0600`) next to each Compose file. It never overwrites existing values. Graylog works the same way, see [below](#graylog).
+
+To show them:
+```
+sudo cat /opt/docker/pihole/.env              # web password
+sudo cat /opt/docker/librespeed/.env          # password for the results page (/results/stats.php)
+sudo cat /opt/docker/speedtest-tracker/.env   # encryption key, not a login
+```
+
+To change the Pi-hole or LibreSpeed password, edit `.env` and run `docker compose up -d` in the same folder. Do not change the `APP_KEY` of Speedtest Tracker after the first start, because values encrypted with it can then no longer be read.
+
+#### Existing installations
+Older versions used the password `password` for Pi-hole and LibreSpeed, and the same public `APP_KEY` on every host. When you run the playbook again:
+
+- **Pi-hole and LibreSpeed** get a new random password. To choose your own, set `PIHOLE_PASSWORD` or `LIBRESPEED_PASSWORD` in `.env`.
+- **Speedtest Tracker** keeps its current `APP_KEY` if it has been started before (its `data` folder exists), so stored data stays readable. That key is publicly known if you never changed it, so do not expose such an installation to the internet. If it was never started, it gets a new key.
+
+Running containers keep their old settings until you recreate them, either in Dockge or with `docker compose up -d` in the folder of the tool. As before, the playbook replaces your own changes in the `docker-compose.yml` files.
+
+### Time zone
+Set `timezone` in `config.yml`, for example `Europe/Zurich`. Without it, Speedtest Tracker uses `Etc/UTC`. After a change, run the playbook again and recreate the container. This also fixes the invalid time zone that older versions stored in its `data` folder.
+
+### ntopng
+The playbook selects the image for the CPU architecture (arm64 or x86_64) and captures on the network interface with the default route. To use a different interface, change `-i` in `/opt/docker/ntopng/docker-compose.yml`. Running the playbook again resets this change.
 
 ### Graylog
 

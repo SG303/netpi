@@ -29,14 +29,15 @@ No releases or tags; `main` is what gets installed.
 
 - Each service lives in `docker/<tool>/docker-compose.yml`. The playbook
   copies them to `{{ data_path }}/docker/<tool>/` (default `/opt`).
-- Compose files that contain `{{ … }}` (wetty, sftpgo, speedtest-tracker) are
-  Ansible templates, rendered with the `template` module; keep the Jinja
-  syntax valid for Ansible, not for Docker Compose.
+- Compose files that contain `{{ … }}` (wetty, sftpgo, speedtest-tracker,
+  ntopng) are Ansible templates, rendered with the `template` module; keep the
+  Jinja syntax valid for Ansible, not for Docker Compose.
 - User settings live in `config.yml` (gitignored); every new setting needs a
   documented default in `example-config.yml`.
 - Secrets never go into compose files: use `${VAR:?message}` and a
-  `.env.example` next to the compose file (see `docker/graylog/`). Real `.env`
-  files are gitignored.
+  `.env.example` next to the compose file (see `docker/graylog/`). The playbook
+  generates missing values once and never overwrites existing ones. Real
+  `.env` files are gitignored.
 - Images are pinned to a major version where the image publishes one;
   Dependabot ignores majors that need manual upgrade steps (OpenSearch,
   MongoDB, Graylog), documented in `.github/dependabot.yml` and the README.

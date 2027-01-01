@@ -1,12 +1,14 @@
 ---
 services:
   ntopng:
-    image: ntop/ntopng_arm64.dev:latest
+    # Separate images per architecture, the setup playbook picks the right one
+    image: "ntop/ntopng{{ '_arm64.dev' if ansible_facts['architecture'] == 'aarch64' else '' }}:latest"
     container_name: ntopng
     restart: unless-stopped
-    # -i eth0: capture traffic from the host interface (network_mode: host)
+    # -i: capture traffic from the host interface with the default route
+    #     (network_mode: host), detected by the setup playbook
     # -w 3010: web UI port (3000 is already in use)
-    command: --community -i eth0 -w 3010
+    command: --community -i {{ ansible_facts['default_ipv4']['interface'] | default('eth0') }} -w 3010
     cap_add:
       - NET_ADMIN # required for promiscuous mode on the captured interface
       - NET_RAW # required for packet capture
